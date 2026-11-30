@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -73,6 +74,62 @@ type ImportProof struct {
 	MediaID      int // the app's series, movie or artist ID; 0 when not reported
 }
 
+// A history row as the library apps report it.
+type historyRow struct {
+	EventType  string         `json:"eventType"`
+	DownloadID string         `json:"downloadId"`
+	Date       time.Time      `json:"date"`
+	Data       map[string]any `json:"data"`
+	SeriesID   int            `json:"seriesId"`
+	MovieID    int            `json:"movieId"`
+	ArtistID   int            `json:"artistId"`
+	AlbumID    int            `json:"albumId"`
+}
+
+// mediaID is the app's own id for the imported media: a series, a film or an artist.
+func (r historyRow) mediaID() int {
+	for _, id := range []int{r.SeriesID, r.MovieID, r.ArtistID} {
+		if id > 0 {
+			return id
+		}
+	}
+	return 0
+}
+
+// rowPath reads the library path one history row carries. Sonarr and Radarr
+// spell the key importedPath, Lidarr spells it ImportedPath. A key that is
+// there but empty or not a string is a broken row, never a missing path.
+func rowPath(data map[string]any) (path string, broken bool) {
+	for _, key := range []string{"importedPath", "ImportedPath"} {
+		raw, ok := data[key]
+		if !ok {
+			continue
+		}
+		s, isString := raw.(string)
+		if !isString || strings.TrimSpace(s) == "" {
+			return "", true
+		}
+		return strings.TrimSpace(s), false
+	}
+	return "", false
+}
+
+// fileKey names one imported file by its download and its album.
+func fileKey(r historyRow) string {
+	return fmt.Sprintf("%s|%d", strings.ToUpper(strings.TrimSpace(r.DownloadID)), r.AlbumID)
+}
+
+// trackFileImported is Lidarr's per-file import: it names the file that
+// reached the library, never a whole download.
+const trackFileImported = "trackFileImported"
+
+// pathlessImport reports whether this app's whole-import rows carry no library
+// path. Lidarr's own history names the album and the release group but not the
+// path; the path arrives with the app's per-file import row of the same
+// download. Sonarr and Radarr always carry the path, so for them a missing one
+// stays a hard error.
+func (a *Arr) pathlessImport() bool { return a.Name == "Lidarr" }
+
 // WholeImports reads every history page the app reports, never a single newest
 // page, and returns the latest whole-download import per download ID. Missing
 // pagination fields, a short page run or a matching record with no library path
@@ -82,19 +139,16 @@ func (a *Arr) WholeImports() (result map[string]ImportProof, err error) {
 	out := map[string]ImportProof{}
 	read := 0
 	now := time.Now()
+	// The path the app reported for each imported file, by download and album.
+	filePaths := map[string]string{}
+	// The whole imports of an app whose rows carry no path, waiting for the
+	// path of their own files.
+	waiting := map[string]historyRow{}
 	for page := 1; page <= maxQueuePages; page++ {
 		var p struct {
-			Page         int  `json:"page"`
-			TotalRecords *int `json:"totalRecords"`
-			Records      []struct {
-				EventType  string         `json:"eventType"`
-				DownloadID string         `json:"downloadId"`
-				Date       time.Time      `json:"date"`
-				Data       map[string]any `json:"data"`
-				SeriesID   int            `json:"seriesId"`
-				MovieID    int            `json:"movieId"`
-				ArtistID   int            `json:"artistId"`
-			} `json:"records"`
+			Page         int          `json:"page"`
+			TotalRecords *int         `json:"totalRecords"`
+			Records      []historyRow `json:"records"`
 		}
 		if err := a.do("GET", fmt.Sprintf("/history?page=%d&pageSize=1000&sortKey=date&sortDirection=descending", page), nil, &p); err != nil {
 			return nil, err
@@ -103,6 +157,13 @@ func (a *Arr) WholeImports() (result map[string]ImportProof, err error) {
 			return nil, fmt.Errorf("%s returned a malformed history page", a.Name)
 		}
 		for _, r := range p.Records {
+			if r.EventType == trackFileImported {
+				// One file, not a whole download: it only carries the path.
+				if path, broken := rowPath(r.Data); !broken && path != "" {
+					filePaths[fileKey(r)] = path
+				}
+				continue
+			}
 			if !importEvents[r.EventType] {
 				continue
 			}
@@ -110,8 +171,11 @@ func (a *Arr) WholeImports() (result map[string]ImportProof, err error) {
 			if id == "" {
 				continue
 			}
-			path, _ := r.Data["importedPath"].(string)
-			if strings.TrimSpace(path) == "" {
+			path, broken := rowPath(r.Data)
+			if broken {
+				return nil, fmt.Errorf("%s reported an import for download %s with a broken library path", a.Name, id)
+			}
+			if path == "" && !a.pathlessImport() {
 				return nil, fmt.Errorf("%s reported an import for download %s without its library path", a.Name, id)
 			}
 			// A missing/zero date would make the item immediately eligible; a
@@ -119,19 +183,22 @@ func (a *Arr) WholeImports() (result map[string]ImportProof, err error) {
 			if r.Date.IsZero() || r.Date.After(now.Add(5*time.Minute)) {
 				return nil, fmt.Errorf("%s reported an import for download %s without a valid import date", a.Name, id)
 			}
-			if prev, ok := out[id]; !ok || r.Date.After(prev.ImportedAt) {
-				media := 0
-				for _, m := range []int{r.SeriesID, r.MovieID, r.ArtistID} {
-					if m > 0 {
-						media = m
-						break
-					}
+			if path == "" {
+				// Lidarr: this row carries no path. It comes with the per-file
+				// import row of the same download, which can sit on a later
+				// page, so the row waits for it.
+				if prev, ok := waiting[id]; !ok || r.Date.After(prev.Date) {
+					waiting[id] = r
 				}
-				out[id] = ImportProof{App: a.Name, DownloadID: id, ImportedAt: r.Date, ImportedPath: strings.TrimSpace(path), MediaID: media}
+				continue
+			}
+			if prev, ok := out[id]; !ok || r.Date.After(prev.ImportedAt) {
+				out[id] = ImportProof{App: a.Name, DownloadID: id, ImportedAt: r.Date, ImportedPath: path, MediaID: r.mediaID()}
 			}
 		}
 		read += len(p.Records)
 		if read >= *p.TotalRecords {
+			a.resolveWaiting(out, waiting, filePaths)
 			return out, nil
 		}
 		if len(p.Records) == 0 {
@@ -139,4 +206,25 @@ func (a *Arr) WholeImports() (result map[string]ImportProof, err error) {
 		}
 	}
 	return nil, fmt.Errorf("%s history pagination did not finish within the %d-page safety limit", a.Name, maxQueuePages)
+}
+
+// resolveWaiting gives every Lidarr whole import the folder of the file its
+// own history reported, and says how many imports carry no path at all.
+func (a *Arr) resolveWaiting(out map[string]ImportProof, waiting map[string]historyRow, filePaths map[string]string) {
+	skipped := 0
+	for id, r := range waiting {
+		path := filePaths[fileKey(r)]
+		// Only a real path is used; a relative one is never resolved against
+		// whatever folder the app happens to run in.
+		if path == "" || !filepath.IsAbs(path) {
+			skipped++
+			continue
+		}
+		if prev, ok := out[id]; !ok || r.Date.After(prev.ImportedAt) {
+			out[id] = ImportProof{App: a.Name, DownloadID: id, ImportedAt: r.Date, ImportedPath: filepath.Dir(path), MediaID: r.mediaID()}
+		}
+	}
+	if skipped > 0 && a.Log != nil {
+		a.Log("%s: %d whole import(s) carry no library path; they stay unproven and are left protected", a.Name, skipped)
+	}
 }

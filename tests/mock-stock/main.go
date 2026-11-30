@@ -123,8 +123,14 @@ func main() {
 				records = []map[string]any{{"eventType": "downloadFolderImported", "downloadId": hashOf("A2"), "date": ago(1), "movieId": 1,
 					"data": map[string]any{"importedPath": "/Volumes/NAS/Media/Example Film (2024)/Example Film (2024) 2160p.mkv"}}, ui.radarrHistory()}
 			case "lidarr":
-				records = []map[string]any{{"eventType": "downloadImported", "downloadId": hashOf("A3"), "date": ago(6), "artistId": 1,
-					"data": map[string]any{"importedPath": "/Volumes/NAS/Music/Demo Artist/First Album"}}}
+				records = []map[string]any{
+					// Lidarr's whole import names the album and the release group, but no path.
+					{"eventType": "downloadImported", "downloadId": hashOf("A3"), "date": ago(6), "artistId": 1, "albumId": 1,
+						"data": map[string]any{"releaseGroup": "Demo"}},
+					// The path of the imported file comes with the per-file import row.
+					{"eventType": "trackFileImported", "downloadId": hashOf("A3"), "date": ago(6), "artistId": 1, "albumId": 1,
+						"data": map[string]any{"importedPath": "/Volumes/NAS/Music/Demo Artist/First Album/01 - Demo Track.flac"}},
+				}
 			}
 			json.NewEncoder(w).Encode(map[string]any{"records": records, "totalRecords": len(records)})
 			return

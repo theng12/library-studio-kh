@@ -41,13 +41,16 @@ type Server struct {
 	prefetching atomic.Bool // single-flight guard for background metadata fills
 	local       *localMediaCache
 	data        dataCache
-	mu          sync.Mutex
-	last        *lastRun
-	remote      remoteAccess
-	access      accessState
-	cleanup     *library.StagedCleanup
-	setup       *setup.Manager
-	hold        holdState
+	// collect gathers the library rows for a rebuild. Nil in production; a
+	// test sets it to make a rebuild fail on purpose.
+	collect func() dataSnapshot
+	mu      sync.Mutex
+	last    *lastRun
+	remote  remoteAccess
+	access  accessState
+	cleanup *library.StagedCleanup
+	setup   *setup.Manager
+	hold    holdState
 }
 
 type lastRun struct {
@@ -69,9 +72,12 @@ func New(store *config.Store, home string) *Server {
 }
 
 // RunCleanup is called hourly by main. Staged cleanup only acts when its
-// policy is on; the dead-download sweep only when its own switch is on.
+// policy is on; the dead-download sweep only when its own switch is on. It
+// also refreshes the page cache, so the library stays current with no
+// dashboard open.
 func (s *Server) RunCleanup() {
 	s.runStagedCleanup()
+	s.RefreshData()
 	c := s.Store.Get()
 	if c.DeadArrCleanupOn {
 		// The app queue row goes first, while the item is still visible to the arr.
@@ -280,12 +286,22 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		"settings":  pub,
 		"saved":     saved,
 		"snapshot":  snapshot,
-		"cachedAt":  data.BuiltAt,
+		"cachedAt":  cachedAtString(data.BuiltAt),
 		"metadata":  s.Meta.Notice(),
 		"lastClean": last,
 		"remote":    s.RemoteStatus(),
 		"localUrl":  s.LocalURL,
 	})
+}
+
+// cachedAtString is the as-of time the pages show. A snapshot that was never
+// built has no time to show, so it sends an empty string rather than year 1 —
+// "not checked" must never read as a checked time.
+func cachedAtString(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.RFC3339)
 }
 
 // inventory lists the library with cache-only metadata, then fills cache gaps in the background.
@@ -295,7 +311,7 @@ func (s *Server) inventory(w http.ResponseWriter, r *http.Request) {
 	if problems == nil {
 		problems = []string{}
 	}
-	writeJSON(w, 200, map[string]any{"items": items, "problems": problems, "metadata": s.Meta.Notice(), "cachedAt": data.BuiltAt})
+	writeJSON(w, 200, map[string]any{"items": items, "problems": problems, "metadata": s.Meta.Notice(), "cachedAt": cachedAtString(data.BuiltAt)})
 	s.prefetch(items)
 }
 

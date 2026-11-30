@@ -161,6 +161,14 @@ function groupMessages(list) {
   return [...counts].map(([text, n]) => n > 1 ? text + " ×" + n : text);
 }
 
+// The problems come from the last check, so they carry the time of that check
+// — a list with no time would read as current when it is not.
+function problemLine(problems, cachedAt) {
+  const list = groupMessages(problems);
+  if (!list.length) return "";
+  return (cachedAt ? "Checked " + time(cachedAt) + ": " : "") + list.join(" ");
+}
+
 const has = (title, q) => title.toLowerCase().includes(q.trim().toLowerCase());
 const TYPE = { Sonarr: "TV", Radarr: "Movies", Lidarr: "Music" };
 
@@ -691,7 +699,7 @@ function renderLibraryPage() {
     + (lib.cachedAt ? " Last checked " + time(lib.cachedAt) + "." : "")
     + (unverified ? " " + unverified + (unverified === 1 ? " imported copy has" : " imported copies have") + " no verification proof yet — open one to see whether a local copy is tracked." : "");
   const notice = $("#browse-notice");
-  const notices = [lib.notice, ...groupMessages(lib.problems)].filter(Boolean);
+  const notices = [lib.notice, problemLine(lib.problems, lib.cachedAt)].filter(Boolean);
   notice.hidden = !notices.length;
   notice.textContent = notices.join(" ");
   const selected = lib.items.find((item) => libraryGridKey(item) === lib.selected) || null;

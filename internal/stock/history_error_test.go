@@ -26,7 +26,8 @@ func TestHistoryReadFailureHTTPAndRedaction(t *testing.T) {
 		{"server", 503, `[{"errorMessage":"` + secret + `"}]`, "http_error; HTTP 503"},
 		{"decode", 200, `{"` + secret + `":`, "invalid_response; HTTP 200"},
 		{"shape", 200, `{"records":[]}`, "invalid_history; HTTP 200"},
-		{"path", 200, `{"totalRecords":1,"records":[{"eventType":"downloadImported","downloadId":"` + secret + `","date":"2026-01-01T00:00:00Z","data":{}}]}`, "invalid_history; HTTP 200"},
+		// A row that carries its path key with a broken value is a broken row.
+		{"broken path", 200, `{"totalRecords":1,"records":[{"eventType":"downloadImported","downloadId":"` + secret + `","date":"2026-01-01T00:00:00Z","data":{"importedPath":42}}]}`, "invalid_history; HTTP 200"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

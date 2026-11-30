@@ -1,5 +1,11 @@
 # What's new in Library Studio KH
 
+## 0.7.38 — 2026-12-01
+
+- The hourly tidy-up runs again. Lidarr's import records name the album but not the folder the music landed in, so every hour stopped with "Lidarr history could not be read". Library now takes the folder from Lidarr's own record of the imported file and keeps going. A music import Lidarr never recorded a file for is left alone, and the reason is written to the log.
+- The list of problems says when it was checked, so an old answer is never shown as if it were new.
+- Library refreshes that list by itself every hour, and a check that goes wrong no longer leaves the dashboard waiting for ever.
+
 ## 0.7.37 — 2026-11-24
 
 - Nothing changes in how Library works. A build now refuses to start if the app's screenshots are missing, and the app's own name and description live in one file beside the code instead of only in the release feed.

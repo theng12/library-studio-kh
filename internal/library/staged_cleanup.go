@@ -167,10 +167,12 @@ func (e *StagedCleanup) logf(format string, args ...any) {
 }
 
 func NewStagedCleanup(get func() config.Config, home string) *StagedCleanup {
-	return &StagedCleanup{
-		Home: home, Now: time.Now, Source: liveCleanupSource{get: get},
+	e := &StagedCleanup{
+		Home: home, Now: time.Now,
 		FreeBytes: platform.FreeBytes, LocalVolume: platform.LocalVolume, TrashDir: platform.TrashDir,
 	}
+	e.Source = liveCleanupSource{get: get, log: e.logf}
+	return e
 }
 
 // Status is local-only: it reports saved state and capabilities without
@@ -1513,7 +1515,11 @@ func humanBytes(n int64) string {
 }
 
 // liveCleanupSource wires the real stock clients behind the engine.
-type liveCleanupSource struct{ get func() config.Config }
+type liveCleanupSource struct {
+	get func() config.Config
+	// log, when set, receives one line per skip, so a skip is never silent.
+	log func(string, ...any)
+}
 
 func (l liveCleanupSource) Torrents() ([]stock.CleanupTorrent, error) {
 	qb, err := qbit(l.get())
@@ -1535,6 +1541,7 @@ func (l liveCleanupSource) Proofs(app string) (map[string][]stock.ImportProof, [
 	out, problems := map[string][]stock.ImportProof{}, []string{}
 	configured := app == ""
 	for _, a := range arrs(l.get()) {
+		a.Log = l.log
 		configured = configured || a.Name == app
 		imports, err := a.WholeImports()
 		if err != nil {

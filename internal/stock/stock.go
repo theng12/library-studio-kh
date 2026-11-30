@@ -172,6 +172,9 @@ func (q *QBit) SetPrefs(p map[string]any) error {
 type Arr struct {
 	Name, base, key, api string
 	c                    *http.Client
+	// Log, when set, receives one line per skip this client makes, so a skip
+	// is never silent. nil disables it.
+	Log func(string, ...any)
 }
 
 // NewArr: Sonarr, Radarr and Whisparr use API v3; Lidarr and Prowlarr use v1.
