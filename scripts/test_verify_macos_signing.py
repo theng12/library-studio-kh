@@ -32,6 +32,18 @@ class SigningChecks(unittest.TestCase):
         self.assertEqual(len(receipt['requirements']), 3)
         self.assertEqual(len(receipt['hashes']), 2)
 
+    def test_a_renamed_estate_certificate_still_passes(self):
+        # codesign resolves a common name by prefix, so the estate's own
+        # certificate may carry a suffix the build never names.
+        self.assertTrue(verify.estate_authority(
+            'Authority=KH Studio Local Signing 2026-11-27\ndesignated => certificate leaf = H"abc"\n',
+            'KH Studio Local Signing'))
+        # Another certificate never passes, whatever it is called.
+        self.assertFalse(verify.estate_authority(
+            'Authority=Some Other Certificate\n', 'KH Studio Local Signing'))
+        self.assertFalse(verify.estate_authority(
+            'Authority=KH Studio Other Signing\n', 'KH Studio Local Signing'))
+
     def test_dmg_detaches_by_device_even_when_check_fails(self):
         attached = verify.plistlib.dumps({'system-entities': [
             {'dev-entry': '/dev/disk99'}, {'dev-entry': '/dev/disk99s1', 'mount-point': '/Volumes/Assigned Fixture'}]}).decode()

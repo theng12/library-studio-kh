@@ -1691,7 +1691,7 @@ dependencies = [
 
 [[package]]
 name = "library-studio-kh"
-version = "0.7.37"
+version = "0.7.38"
 dependencies = [
  "serde_json",
  "sha2",

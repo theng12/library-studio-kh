@@ -25,6 +25,14 @@ def designated_requirement(output):
     return lines[0]
 
 
+def estate_authority(output, expected_authority):
+    # codesign resolves a common name by prefix, so the certificate may carry a
+    # suffix the build never names ("KH Studio Local Signing 2026-11-27"). The
+    # Authority line must still start with the estate's own name, so another
+    # certificate never passes.
+    return any(line.startswith('Authority=' + expected_authority) for line in output.splitlines())
+
+
 def compare_builds(previous, current):
     if previous['version'] == current['version']:
         raise ValueError('Compare two different release versions')
@@ -48,7 +56,7 @@ def signed_identity(app, expected_authority):
         path = app if relative == '.' else app / relative
         description = run(['codesign', '-d', '-vvv', '-r-', str(path)])
         output = description.stdout + description.stderr
-        if 'Authority=' + expected_authority not in output.splitlines():
+        if not estate_authority(output, expected_authority):
             raise ValueError('Packaged code does not use the configured signing identity')
         result['requirements'][relative] = designated_requirement(output)
         if relative != '.':
@@ -58,7 +66,7 @@ def signed_identity(app, expected_authority):
         run(['codesign', '--verify', '--deep', '--strict', str(helper)])
         description = run(['codesign', '-d', '-vvv', '-r-', str(helper)])
         output = description.stdout + description.stderr
-        if 'Authority=' + expected_authority not in output.splitlines():
+        if not estate_authority(output, expected_authority):
             raise ValueError('Helper app does not use the configured signing identity')
         info = plistlib.loads((helper / 'Contents/Info.plist').read_bytes())
         if info.get('CFBundleDisplayName') != 'Library Studio KH Helper' or not info.get('LSUIElement'):
