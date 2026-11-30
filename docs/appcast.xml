@@ -6,15 +6,13 @@
     <description>Library Studio KH updates</description>
     <language>en</language>
     <item>
-      <title>Version 0.7.37</title>
-      <pubDate>Tue, 24 Nov 2026 08:05:13 +0000</pubDate>
-      <sparkle:version>0.7.37</sparkle:version>
-      <sparkle:shortVersionString>0.7.37</sparkle:shortVersionString>
+      <title>Version 0.7.38</title>
+      <pubDate>Mon, 30 Nov 2026 18:32:55 +0000</pubDate>
+      <sparkle:version>0.7.38</sparkle:version>
+      <sparkle:shortVersionString>0.7.38</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[## 0.7.37 — 2026-11-24
-
-- Nothing changes in how Library works. A build now refuses to start if the app's screenshots are missing, and the app's own name and description live in one file beside the code instead of only in the release feed.]]></description>
-      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.37/1dc1404fa7a5-Library.Studio.KH-0.7.37.dmg" sparkle:edSignature="aRXxn+AZ7nrVRFhrRiUHfEta1alMDr2ROv4Jd6R8Tx2u9KWesMeg5o7ch9pdWDokMQ5qjsRhtRXHSJXVGCqqCA==" length="13057869" type="application/octet-stream"/>
+      <description><![CDATA[The hourly tidy-up runs again: Lidarr's import records name the album but not the folder the music landed in, so Library now takes that folder from Lidarr's own record of the imported file and keeps going instead of stopping every hour. The list of problems now says when it was checked, so an old answer is never shown as if it were new, and Library refreshes that list by itself every hour.]]></description>
+      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.38/5a687be50d32-Library.Studio.KH_0.7.38_aarch64.dmg" sparkle:edSignature="1B3cIEPzv4X6MUFfKd1L+P+x74Ke7NLALZwzY9DcU4NTKQ98AbxVNKnjedMULDCFZdWfZwKd/riCdCuVaCriDg==" length="13065261" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
