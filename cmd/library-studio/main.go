@@ -237,7 +237,15 @@ func newServer(home, localAddress string) (*server.Server, error) {
 	}
 	go func() {
 		for {
-			s.RunCleanup()
+			s.RunHourly()
+			time.Sleep(time.Hour)
+		}
+	}()
+	// The dashboard refreshes on its own tick, never behind the cleanup: one
+	// stuck run must not leave the library looking hours old (2026-12-01).
+	go func() {
+		for {
+			s.RefreshData()
 			time.Sleep(time.Hour)
 		}
 	}()

@@ -39,7 +39,11 @@ type Server struct {
 	Meta *metadata.Client
 
 	prefetching atomic.Bool // single-flight guard for background metadata fills
-	local       *localMediaCache
+	// cleanupRunning keeps one hourly pass at a time without making the next
+	// hour depend on it finishing: a pass stuck in a slow folder never blocks
+	// the tick, it only skips its own next turn with a logged reason.
+	cleanupRunning atomic.Bool
+	local          *localMediaCache
 	data        dataCache
 	// collect gathers the library rows for a rebuild. Nil in production; a
 	// test sets it to make a rebuild fail on purpose.
@@ -71,13 +75,28 @@ func New(store *config.Store, home string) *Server {
 	return s
 }
 
-// RunCleanup is called hourly by main. Staged cleanup only acts when its
-// policy is on; the dead-download sweep only when its own switch is on. It
-// also refreshes the page cache, so the library stays current with no
-// dashboard open.
+// RunHourly starts one cleanup pass unless the previous one is still running.
+// The tick belongs to the caller and the pass runs on its own goroutine, so a
+// pass stuck in an unreadable or very slow folder skips its next turn with a
+// logged reason instead of stopping every later hour. Measured on one Mac: a
+// pass blocked in a folder open() for eight hours held the lane and the
+// dashboard refresh with it (goroutine dump, 2026-12-01).
+func (s *Server) RunHourly() {
+	if !s.cleanupRunning.CompareAndSwap(false, true) {
+		log.Printf("cleanup: the previous run has not finished after an hour; skipping this hour and keeping the dashboard refresh going")
+		return
+	}
+	go func() {
+		defer s.cleanupRunning.Store(false)
+		s.RunCleanup()
+	}()
+}
+
+// RunCleanup is one hourly pass. Staged cleanup only acts when its policy is
+// on; the dead-download sweep only when its own switch is on. The page cache
+// has its own hourly tick, so nothing here can freeze the dashboard.
 func (s *Server) RunCleanup() {
 	s.runStagedCleanup()
-	s.RefreshData()
 	c := s.Store.Get()
 	if c.DeadArrCleanupOn {
 		// The app queue row goes first, while the item is still visible to the arr.

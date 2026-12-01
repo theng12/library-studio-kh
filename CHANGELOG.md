@@ -1,5 +1,10 @@
 # What's new in Library Studio KH
 
+## 0.7.39 — 2026-12-01
+
+- Library no longer goes quiet when a folder is slow or cannot be read. One such folder could stop the hourly tidy-up and leave the library list hours out of date with nothing said; now each folder has a time limit, a folder that cannot be read is reported as a problem, and everything that did work still updates.
+- That problem says what to do about it. If Library cannot reach a folder while it runs in the background, it says so and points at the permission the background helper needs, instead of sitting there silently.
+
 ## 0.7.38 — 2026-12-01
 
 - The hourly tidy-up runs again. Lidarr's import records name the album but not the folder the music landed in, so every hour stopped with "Lidarr history could not be read". Library now takes the folder from Lidarr's own record of the imported file and keeps going. A music import Lidarr never recorded a file for is left alone, and the reason is written to the log.

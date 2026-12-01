@@ -165,8 +165,8 @@ func TestAFailedRebuildKeepsTheLastGoodSnapshot(t *testing.T) {
 	}
 }
 
-// The hourly job rebuilds the cache with no page ever opened, so freshness
-// does not depend on someone opening the dashboard.
+// The hourly cache tick rebuilds with no page ever opened, so freshness does
+// not depend on someone opening the dashboard.
 func TestTheHourlyPathRebuildsTheCacheWithoutAPage(t *testing.T) {
 	s := folderTestServer(t)
 	path := filepath.Join(s.Home, dataCacheFile)
@@ -179,7 +179,7 @@ func TestTheHourlyPathRebuildsTheCacheWithoutAPage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.RunCleanup() // the hourly job; pageData is never called
+	s.RefreshData() // the hourly cache tick; pageData is never called
 
 	got, ok := readDataCache(path)
 	if !ok {
@@ -239,4 +239,61 @@ func waitForBuild(t *testing.T, s *Server) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// A cleanup run that never returns must not freeze the dashboard: the cache
+// has its own hour since 2026-12-01, when one blocked folder held the lane and
+// the refresh behind it for eight hours on a real Mac (goroutine dump).
+func TestTheCacheRefreshesWhileACleanupRunIsWedged(t *testing.T) {
+	s := folderTestServer(t)
+	path := filepath.Join(s.Home, dataCacheFile)
+	stale := dataSnapshot{
+		Items:    []library.Item{{Title: "Old Show", App: "Sonarr"}},
+		Snapshot: &library.Snapshot{Items: []library.Item{}, Library: "not set"},
+		BuiltAt:  time.Now().Add(-2 * time.Hour),
+	}
+	if err := writeDataCache(path, stale); err != nil {
+		t.Fatal(err)
+	}
+	s.cleanupRunning.Store(true) // a pass that started and has not returned
+
+	s.RefreshData()
+
+	got, ok := readDataCache(path)
+	if !ok {
+		t.Fatal("the cache was not written while a cleanup run was wedged")
+	}
+	if !got.BuiltAt.After(stale.BuiltAt) {
+		t.Errorf("the dashboard stayed on the old cache: %v", got.BuiltAt)
+	}
+}
+
+// The hourly tick never waits for a run that is still going: it returns at
+// once and says in the log that this hour was skipped.
+func TestRunHourlySkipsWhileAPreviousRunIsStillGoing(t *testing.T) {
+	s := folderTestServer(t)
+	s.cleanupRunning.Store(true)
+	done := make(chan struct{})
+	go func() { s.RunHourly(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("RunHourly waited for the stuck run instead of skipping the hour")
+	}
+	if !s.cleanupRunning.Load() {
+		t.Error("the skip released the guard the stuck run still owns")
+	}
+}
+
+// A run that does return gives the guard back, so the next hour runs.
+func TestRunHourlyReleasesTheGuardWhenTheRunEnds(t *testing.T) {
+	s := folderTestServer(t)
+	s.RunHourly()
+	for i := 0; i < 300; i++ {
+		if !s.cleanupRunning.Load() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the guard was never released after the run ended")
 }

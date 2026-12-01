@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // LocalItem is one video file as the local media page shows it.
@@ -171,10 +172,41 @@ func genresOf(values []string) []string {
 	return genres
 }
 
-// Scan lists the video files under root. Hidden and underscore folders are
-// skipped, file problems come back as readable strings, and the list sorts by
-// path so the page is stable between scans.
+// scanBudget bounds one folder walk. A single blocked open() on a folder the
+// app may not read cannot be interrupted from inside, so the walk runs on its
+// own goroutine and is abandoned when it overruns: the page gets a problem it
+// can read instead of a library that never updates again.
+var scanBudget = 90 * time.Second
+
+// walkDir is filepath.WalkDir, replaceable so the budget path can be tested.
+var walkDir = filepath.WalkDir
+
+// Scan lists the video files under root, and never takes longer than
+// scanBudget to answer.
 func Scan(root string) ([]LocalItem, []string) {
+	type scanResult struct {
+		items    []LocalItem
+		problems []string
+	}
+	done := make(chan scanResult, 1)
+	go func() {
+		items, problems := scanTree(root)
+		done <- scanResult{items, problems}
+	}()
+	select {
+	case r := <-done:
+		return r.items, r.problems
+	case <-time.After(scanBudget):
+		// shortcut: the abandoned walk stays blocked until the system answers;
+		// it costs one goroutine per hour, which is the price of not hanging.
+		return nil, []string{fmt.Sprintf("the folder %s could not be read within %s, so the library is unchanged. A very large folder, a slow volume or a missing permission can do this. If it keeps happening, give Library Studio KH Helper access in System Settings, Privacy and Security, Files and Folders.", root, scanBudget)}
+	}
+}
+
+// scanTree is the walk itself. Hidden and underscore folders are skipped, file
+// problems come back as readable strings, and the list sorts by path so the
+// page is stable between scans.
+func scanTree(root string) ([]LocalItem, []string) {
 	var items []LocalItem
 	var problems []string
 	if strings.TrimSpace(root) == "" {
@@ -190,7 +222,7 @@ func Scan(root string) ([]LocalItem, []string) {
 	if !info.IsDir() {
 		return nil, []string{fmt.Sprintf("local media folder is not a folder: %s", root)}
 	}
-	walkErr := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	walkErr := walkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: %s", path, err))
 			if entry != nil && entry.IsDir() {

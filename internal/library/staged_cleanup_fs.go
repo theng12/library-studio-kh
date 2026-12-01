@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"librarystudio/internal/stock"
 )
@@ -154,9 +155,40 @@ func removeVerifiedCopy(path string, files []CleanupFile, verifyImported func() 
 	return os.Remove(path)
 }
 
-// observedTree lists regular files under root (or root itself) and hashes them.
-// Symlinks and other non-regular entries are refused, never followed.
+// treeBudget bounds one verification walk. A blocked open() on a folder the
+// app may not read cannot be interrupted from inside, so the walk runs on its
+// own goroutine and is abandoned when it overruns. The caller gets an error,
+// which means no proof and therefore no removal: the lane fails closed and
+// says why, rather than holding the whole run for ever (2026-12-01).
+var treeBudget = 60 * time.Second
+
+// walkTree is filepath.WalkDir, replaceable so the budget path can be tested.
+var walkTree = filepath.WalkDir
+
+// observedTree lists the files under root within treeBudget.
 func observedTree(root string) (map[string]CleanupFile, error) {
+	type treeResult struct {
+		seen map[string]CleanupFile
+		err  error
+	}
+	done := make(chan treeResult, 1)
+	go func() {
+		seen, err := walkObservedTree(root)
+		done <- treeResult{seen, err}
+	}()
+	select {
+	case r := <-done:
+		return r.seen, r.err
+	case <-time.After(treeBudget):
+		// shortcut: the abandoned walk stays blocked until the system answers;
+		// it costs one goroutine, and failing closed keeps every file safe.
+		return nil, fmt.Errorf("%s could not be read within %s: a very large folder, a slow volume or a missing permission can do this", root, treeBudget)
+	}
+}
+
+// walkObservedTree lists regular files under root (or root itself) and hashes them.
+// Symlinks and other non-regular entries are refused, never followed.
+func walkObservedTree(root string) (map[string]CleanupFile, error) {
 	fi, err := os.Lstat(root)
 	if err != nil {
 		return nil, err
@@ -177,7 +209,7 @@ func observedTree(root string) (map[string]CleanupFile, error) {
 		return nil, fmt.Errorf("%s is not a regular file or folder", root)
 	}
 	out := map[string]CleanupFile{}
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = walkTree(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
