@@ -1,5 +1,9 @@
 # What's new in Library Studio KH
 
+## 0.7.41 — 2026-12-01
+
+- The tidy-up now tells a big folder apart from a stuck one. The last release gave each folder a minute in total, which was right for a folder that cannot be read and too short for a large season pack being checked, so a real import could be refused as unproven. It now gives up only when a folder stops answering for a minute, so a slow folder that is working finishes.
+
 ## 0.7.40 — 2026-12-01
 
 - The hourly tidy-up no longer gives up when Sonarr is busy. It asks for a thousand history records at once, and while several seasons are importing that answer can take longer than the short limit every other request uses — so the tidy-up quietly did nothing, hour after hour. That one request now has a longer limit of its own; everything else keeps the short one.

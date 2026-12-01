@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"librarystudio/internal/stock"
@@ -157,38 +158,53 @@ func removeVerifiedCopy(path string, files []CleanupFile, verifyImported func() 
 
 // treeBudget bounds one verification walk. A blocked open() on a folder the
 // app may not read cannot be interrupted from inside, so the walk runs on its
-// own goroutine and is abandoned when it overruns. The caller gets an error,
-// which means no proof and therefore no removal: the lane fails closed and
-// says why, rather than holding the whole run for ever (2026-12-01).
-var treeBudget = 60 * time.Second
+// own goroutine and is abandoned when it stops making progress. The caller gets
+// an error, which means no proof and therefore no removal: the lane fails closed
+// and says why, rather than holding the whole run for ever (2026-12-01).
+//
+// The measure is progress, not elapsed time. Hashing a large season pack takes
+// minutes legitimately, and a fixed ceiling refused imports that were merely big
+// (measured on 1301 on 2026-12-01: one folder over a 60 s budget, nothing wrong
+// with it).
+var treeStall = 60 * time.Second
 
-// walkTree is filepath.WalkDir, replaceable so the budget path can be tested.
+// walkTree is filepath.WalkDir, replaceable so the stall path can be tested.
 var walkTree = filepath.WalkDir
 
-// observedTree lists the files under root within treeBudget.
+// observedTree lists the files under root, and gives up only when the walk makes
+// no progress at all for treeStall.
 func observedTree(root string) (map[string]CleanupFile, error) {
 	type treeResult struct {
 		seen map[string]CleanupFile
 		err  error
 	}
 	done := make(chan treeResult, 1)
+	var progress atomic.Int64
+	progress.Store(time.Now().UnixNano())
 	go func() {
-		seen, err := walkObservedTree(root)
+		seen, err := walkObservedTree(root, func() { progress.Store(time.Now().UnixNano()) })
 		done <- treeResult{seen, err}
 	}()
-	select {
-	case r := <-done:
-		return r.seen, r.err
-	case <-time.After(treeBudget):
-		// shortcut: the abandoned walk stays blocked until the system answers;
-		// it costs one goroutine, and failing closed keeps every file safe.
-		return nil, fmt.Errorf("%s could not be read within %s: a very large folder, a slow volume or a missing permission can do this", root, treeBudget)
+	tick := time.NewTicker(treeStall / 4)
+	defer tick.Stop()
+	for {
+		select {
+		case r := <-done:
+			return r.seen, r.err
+		case <-tick.C:
+			if time.Since(time.Unix(0, progress.Load())) > treeStall {
+				// shortcut: the abandoned walk stays blocked until the system
+				// answers; it costs one goroutine, and failing closed keeps
+				// every file safe.
+				return nil, fmt.Errorf("%s stopped answering for %s: a slow volume, a stalled mount or a missing permission can do this", root, treeStall)
+			}
+		}
 	}
 }
 
 // walkObservedTree lists regular files under root (or root itself) and hashes them.
 // Symlinks and other non-regular entries are refused, never followed.
-func walkObservedTree(root string) (map[string]CleanupFile, error) {
+func walkObservedTree(root string, progress func()) (map[string]CleanupFile, error) {
 	fi, err := os.Lstat(root)
 	if err != nil {
 		return nil, err
@@ -201,6 +217,7 @@ func walkObservedTree(root string) (map[string]CleanupFile, error) {
 		if err != nil {
 			return nil, err
 		}
+		progress()
 		// The item itself uses a root-independent key: the destination's
 		// basename changes when it moves into _trash or the system Trash.
 		return map[string]CleanupFile{"": {Rel: "", Size: fi.Size(), SHA256: sum}}, nil
@@ -239,6 +256,7 @@ func walkObservedTree(root string) (map[string]CleanupFile, error) {
 			return err
 		}
 		out[rel] = CleanupFile{Rel: rel, Size: info.Size(), SHA256: sum}
+		progress()
 		return nil
 	})
 	return out, err
