@@ -370,7 +370,7 @@ func (e *StagedCleanup) plan(c config.Config, execute bool, app string) (Cleanup
 			}
 			rec := &cleanupRecord{
 				Hash: h, Name: t.Name, App: p.App, DownloadID: p.DownloadID,
-				ImportedAt: p.ImportedAt, ImportedPath: p.ImportedPath, VerifiedAt: now, State: phaseStaging,
+				ImportedAt: p.ImportedAt, ImportedPath: p.ImportedPath, VerifiedAt: e.Now(), State: phaseStaging,
 				SavePath: t.SavePath, MoveRoot: root, Label: filepath.Base(root),
 				Files: files, Bytes: bytes,
 			}
@@ -931,7 +931,7 @@ func (e *StagedCleanup) Verify(c config.Config, hash string) (CleanupResult, err
 	if err := verifyTree(target, rec.Files); err != nil {
 		return res, fmt.Errorf("the copy could not be verified: %w", err)
 	}
-	rec.VerifiedAt = now
+	rec.VerifiedAt = e.Now()
 	if err := e.save(recs); err != nil {
 		return res, err
 	}
