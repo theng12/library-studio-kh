@@ -30,7 +30,32 @@ func sameFileSnapshot(before, after os.FileInfo) bool {
 	return after.Mode().IsRegular() && os.SameFile(before, after) && before.Size() == after.Size() && before.ModTime().Equal(after.ModTime())
 }
 
-func hashFile(path string) (string, error) {
+// progressEvery is how much a hash reads before it says it is still working.
+// A single 70 GB file cannot "complete" inside a stall window, so progress has
+// to be measured in bytes or one huge file looks exactly like a stuck folder
+// (measured on 1301 on 2026-12-01: a 70.8 GB remux refused as "stopped answering").
+var progressEvery = 8 << 20
+
+type progressReader struct {
+	r  io.Reader
+	n  int
+	fn func()
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	p.n += n
+	if p.n >= progressEvery {
+		p.n = 0
+		p.fn()
+	}
+	return n, err
+}
+
+func hashFile(path string) (string, error) { return hashFileProgress(path, nil) }
+
+// hashFileProgress hashes one file and calls progress as bytes are read.
+func hashFileProgress(path string, progress func()) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -42,7 +67,11 @@ func hashFile(path string) (string, error) {
 	}
 	h := sha256.New()
 	// File.WriteTo bypasses CopyBuffer, so expose only Reader for larger NAS reads.
-	n, err := io.CopyBuffer(h, struct{ io.Reader }{f}, make([]byte, 4<<20))
+	var src io.Reader = struct{ io.Reader }{f}
+	if progress != nil {
+		src = &progressReader{r: src, fn: progress}
+	}
+	n, err := io.CopyBuffer(h, src, make([]byte, 4<<20))
 	if err != nil {
 		return "", err
 	}
@@ -213,11 +242,10 @@ func walkObservedTree(root string, progress func()) (map[string]CleanupFile, err
 		return nil, fmt.Errorf("%s is a symlink", root)
 	}
 	if fi.Mode().IsRegular() {
-		sum, err := hashFile(root)
+		sum, err := hashFileProgress(root, progress)
 		if err != nil {
 			return nil, err
 		}
-		progress()
 		// The item itself uses a root-independent key: the destination's
 		// basename changes when it moves into _trash or the system Trash.
 		return map[string]CleanupFile{"": {Rel: "", Size: fi.Size(), SHA256: sum}}, nil
@@ -251,7 +279,7 @@ func walkObservedTree(root string, progress func()) (map[string]CleanupFile, err
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		sum, err := hashFile(path)
+		sum, err := hashFileProgress(path, progress)
 		if err != nil {
 			return err
 		}

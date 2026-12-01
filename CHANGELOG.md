@@ -1,5 +1,9 @@
 # What's new in Library Studio KH
 
+## 0.7.42 — 2026-12-01
+
+- A very large film no longer counts as a stuck folder. The tidy-up checks each import by reading through it, and the last release treated "no file finished in a minute" as stuck — which one 70 GB film can never do, so it was reported as a problem while it was being read perfectly. It now counts the bytes it has read, so a huge file keeps working and only a folder that truly stops is given up on.
+
 ## 0.7.41 — 2026-12-01
 
 - The tidy-up now tells a big folder apart from a stuck one. The last release gave each folder a minute in total, which was right for a folder that cannot be read and too short for a large season pack being checked, so a real import could be refused as unproven. It now gives up only when a folder stops answering for a minute, so a slow folder that is working finishes.

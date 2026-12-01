@@ -61,3 +61,24 @@ func TestObservedTreeKeepsWalkingWhileItMakesProgress(t *testing.T) {
 		t.Fatalf("the walk lost files: got %d, want 3", len(seen))
 	}
 }
+
+// A folder holding one huge file cannot "complete" a file inside the stall
+// window, so progress is counted in bytes: a 70.8 GB remux took the lane down
+// as "stopped answering" on 1301 on 2026-12-01 while it was reading perfectly.
+func TestHashReportsProgressWhileItReads(t *testing.T) {
+	oldEvery := progressEvery
+	defer func() { progressEvery = oldEvery }()
+	progressEvery = 1 // every byte counts, so the count is deterministic
+
+	path := filepath.Join(t.TempDir(), "big.mkv")
+	if err := os.WriteFile(path, make([]byte, 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	if _, err := hashFileProgress(path, func() { calls++ }); err != nil {
+		t.Fatal(err)
+	}
+	if calls == 0 {
+		t.Fatal("hashing a file reported no progress at all")
+	}
+}
