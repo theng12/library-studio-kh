@@ -6,13 +6,13 @@
     <description>Library Studio KH updates</description>
     <language>en</language>
     <item>
-      <title>Version 0.7.41</title>
-      <pubDate>Tue, 01 Dec 2026 06:41:11 +0000</pubDate>
-      <sparkle:version>0.7.41</sparkle:version>
-      <sparkle:shortVersionString>0.7.41</sparkle:shortVersionString>
+      <title>Version 0.7.42</title>
+      <pubDate>Tue, 01 Dec 2026 08:47:34 +0000</pubDate>
+      <sparkle:version>0.7.42</sparkle:version>
+      <sparkle:shortVersionString>0.7.42</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[The tidy-up now tells a big folder apart from a stuck one. The last release gave each folder a minute in total, which was right for a folder that cannot be read and too short for a large season pack being checked, so a real import could be refused as unproven. It now gives up only when a folder stops answering for a minute, so a slow folder that is working finishes. This release also carries the longer limit for the Sonarr history read from 0.7.40.]]></description>
-      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.41/ef26c9983447-Library.Studio.KH_0.7.41_aarch64.dmg" sparkle:edSignature="+I3sgrVCaEzQUxqajjvw/+yqHj1yb5nuo9MCkGVJoG8H+Z1raD3Bts4p1oYcj9NR2tHf+TFweG7Qy02TwUnjCg==" length="13078112" type="application/octet-stream"/>
+      <description><![CDATA[A very large film no longer counts as a stuck folder. The tidy-up checks each import by reading through it, and the last release treated "no file finished in a minute" as stuck — which one 70 GB film can never do, so it was reported as a problem while it was being read perfectly. It now counts the bytes it has read, so a huge file keeps working and only a folder that truly stops is given up on.]]></description>
+      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.42/b2a0c6314a9b-Library.Studio.KH_0.7.42_aarch64.dmg" sparkle:edSignature="62RExrKkYHBJo99D2o04gDvuhqB8gdNQAoJWgIaxQuc8K57Y55CgPgrxj0Q25MTF94sAe+w3Wtj6wxd46nmgDQ==" length="13078517" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
