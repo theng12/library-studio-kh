@@ -50,7 +50,12 @@ type cleanupRecord struct {
 	DownloadID   string        `json:"downloadId"`
 	ImportedAt   time.Time     `json:"importedAt"`
 	ImportedPath string        `json:"importedPath,omitempty"`
-	VerifiedAt   time.Time     `json:"verifiedAt"`
+	// VerifiedAt names the run that proved this copy, stamped at that run's
+	// start. It is shown to the owner and nothing derives timing from it:
+	// retention counts from ImportedAt, the arr's own import date. Hashing a
+	// large item can take minutes, so the stamp precedes the proof by at most
+	// one run (measured 2026-12-01: 16 minutes for a 70 GB remux).
+	VerifiedAt time.Time `json:"verifiedAt"`
 	State        string        `json:"state"`
 	SavePath     string        `json:"savePath"`
 	MoveRoot     string        `json:"moveRoot"`
