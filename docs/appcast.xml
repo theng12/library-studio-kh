@@ -6,13 +6,13 @@
     <description>Library Studio KH updates</description>
     <language>en</language>
     <item>
-      <title>Version 0.7.39</title>
-      <pubDate>Tue, 01 Dec 2026 04:06:51 +0000</pubDate>
-      <sparkle:version>0.7.39</sparkle:version>
-      <sparkle:shortVersionString>0.7.39</sparkle:shortVersionString>
+      <title>Version 0.7.40</title>
+      <pubDate>Tue, 01 Dec 2026 06:28:33 +0000</pubDate>
+      <sparkle:version>0.7.40</sparkle:version>
+      <sparkle:shortVersionString>0.7.40</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[Library no longer goes quiet when a folder is slow or cannot be read. One such folder could stop the hourly tidy-up and leave the library list hours out of date with nothing said; now each folder has a time limit, a folder that cannot be read is reported as a problem, and everything that did work still updates. That problem also says what to do about it: if Library cannot reach a folder while it runs in the background, it points at the permission the background helper needs instead of sitting there silently.]]></description>
-      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.39/fecc10da31b7-Library.Studio.KH_0.7.39_aarch64.dmg" sparkle:edSignature="rs5KgzpEXrd+PUphMb6IRkiXDP06kaegSMVBbD8D9wToYT+SwqULJHs7fZ6YULavSMidB/sk20X2aFFPgyBXDA==" length="13074189" type="application/octet-stream"/>
+      <description><![CDATA[The hourly tidy-up no longer gives up when Sonarr is busy. It asks for a thousand history records at once, and while several seasons are importing that answer can take longer than the short limit every other request uses — so the tidy-up quietly did nothing, hour after hour. That one request now has a longer limit of its own; everything else keeps the short one.]]></description>
+      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.40/724cd73d4883-Library.Studio.KH_0.7.40_aarch64.dmg" sparkle:edSignature="f9No/yEgFAmUjNFwAyzDoMU67ZyOhmnNY3MQK+tTN66or0RUPLu2LHz1calsIIZLRsiBq42fK0E7xlfRLS4+CQ==" length="13074188" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
