@@ -6,13 +6,13 @@
     <description>Library Studio KH updates</description>
     <language>en</language>
     <item>
-      <title>Version 0.7.40</title>
-      <pubDate>Tue, 01 Dec 2026 06:28:33 +0000</pubDate>
-      <sparkle:version>0.7.40</sparkle:version>
-      <sparkle:shortVersionString>0.7.40</sparkle:shortVersionString>
+      <title>Version 0.7.41</title>
+      <pubDate>Tue, 01 Dec 2026 06:41:11 +0000</pubDate>
+      <sparkle:version>0.7.41</sparkle:version>
+      <sparkle:shortVersionString>0.7.41</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
-      <description><![CDATA[The hourly tidy-up no longer gives up when Sonarr is busy. It asks for a thousand history records at once, and while several seasons are importing that answer can take longer than the short limit every other request uses — so the tidy-up quietly did nothing, hour after hour. That one request now has a longer limit of its own; everything else keeps the short one.]]></description>
-      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.40/724cd73d4883-Library.Studio.KH_0.7.40_aarch64.dmg" sparkle:edSignature="f9No/yEgFAmUjNFwAyzDoMU67ZyOhmnNY3MQK+tTN66or0RUPLu2LHz1calsIIZLRsiBq42fK0E7xlfRLS4+CQ==" length="13074188" type="application/octet-stream"/>
+      <description><![CDATA[The tidy-up now tells a big folder apart from a stuck one. The last release gave each folder a minute in total, which was right for a folder that cannot be read and too short for a large season pack being checked, so a real import could be refused as unproven. It now gives up only when a folder stops answering for a minute, so a slow folder that is working finishes. This release also carries the longer limit for the Sonarr history read from 0.7.40.]]></description>
+      <enclosure url="https://github.com/theng12/library-studio-kh/releases/download/library-studio-0.7.41/ef26c9983447-Library.Studio.KH_0.7.41_aarch64.dmg" sparkle:edSignature="+I3sgrVCaEzQUxqajjvw/+yqHj1yb5nuo9MCkGVJoG8H+Z1raD3Bts4p1oYcj9NR2tHf+TFweG7Qy02TwUnjCg==" length="13078112" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
