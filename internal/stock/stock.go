@@ -14,7 +14,18 @@ import (
 	"time"
 )
 
-const timeout = 15 * time.Second
+var timeout = 15 * time.Second
+
+// historyTimeout is the ceiling for a history read, which is not like the other
+// calls: it asks for 1,000 records, about 1.6 MB, and runs while the app is
+// importing six packs. Measured on a busy Mac (load 7.5) on 2026-12-01, one
+// Sonarr history page took 6.78 s, so the 15 s shared ceiling blocked the whole
+// cleanup lane every hour with "Sonarr history could not be read: timeout".
+// Each wait gets its own ceiling; everything smaller keeps the 15 s one.
+var historyTimeout = 60 * time.Second
+
+// isHistoryCall reports whether this request is the heavy history read.
+func isHistoryCall(path string) bool { return strings.HasPrefix(path, "/history?") }
 
 // ---- qBittorrent (WebUI API v2) ----
 
@@ -211,7 +222,7 @@ func (a *Arr) RemoveStalled(id int) error {
 func (a *Arr) do(method, path string, body, out any) (err error) {
 	status := 0
 	defer func() {
-		if strings.HasPrefix(path, "/history?") {
+		if isHistoryCall(path) {
 			err = historyFailure(err, status, false)
 		}
 	}()
@@ -226,7 +237,15 @@ func (a *Arr) do(method, path string, body, out any) (err error) {
 	}
 	req.Header.Set("X-Api-Key", a.key)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.c.Do(req)
+	client := a.c
+	if isHistoryCall(path) {
+		// The client is copied, not replaced, so the shared transport and its
+		// keep-alive pool stay in use; only the ceiling changes.
+		c := *a.c
+		c.Timeout = historyTimeout
+		client = &c
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("%s is not reachable: %w", a.Name, err)
 	}

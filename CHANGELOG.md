@@ -1,5 +1,9 @@
 # What's new in Library Studio KH
 
+## 0.7.40 — 2026-12-01
+
+- The hourly tidy-up no longer gives up when Sonarr is busy. It asks for a thousand history records at once, and while several seasons are importing that answer can take longer than the short limit every other request uses — so the tidy-up quietly did nothing, hour after hour. That one request now has a longer limit of its own; everything else keeps the short one.
+
 ## 0.7.39 — 2026-12-01
 
 - Library no longer goes quiet when a folder is slow or cannot be read. One such folder could stop the hourly tidy-up and leave the library list hours out of date with nothing said; now each folder has a time limit, a folder that cannot be read is reported as a problem, and everything that did work still updates.
